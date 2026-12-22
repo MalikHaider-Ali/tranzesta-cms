@@ -32,14 +32,14 @@ export async function GET(req: Request) {
   const { data, error } = await admin
     .from('posts')
     .select('*')
-    .eq('status', 'published')
+    .or('status.eq.published,live_snapshot.not.is.null')
     .order('published_at', { ascending: false });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const exportRows = (data || []).map((row, idx) => {
+  const exportRows = (data || []).map((r) => (r.status === 'published' ? r : r.live_snapshot)).map((row, idx) => {
     const faqItems = Array.isArray(row.faq_items) ? (row.faq_items as FaqItem[]) : [];
     const content = mergeBodyAndFaqHtml(
       String(row.content_html || ''),

@@ -6,7 +6,7 @@ import {
   isSupabaseAdminConfigured,
 } from '@/lib/supabase/server';
 import { checkPostgresRateLimit } from '@/lib/supabase/rate-limit';
-import { sanitizeCmsHtml, timingSafeEqualStr } from '@/lib/server-security';
+import { optimizeImageToWebp, sanitizeCmsHtml, timingSafeEqualStr } from '@/lib/server-security';
 import { slugify } from '@/lib/seo';
 import { extractFaqSectionFromHtml, mergeBodyAndFaqHtml } from '@/lib/faq';
 import { mapPostRow } from '@/lib/supabase/mappers';
@@ -99,7 +99,21 @@ export async function POST(req: Request) {
     }
   }
 
-  const rawBody = await req.json().catch(() => null);
+  // Accepts JSON, or multipart with a "post" JSON field and an "image" file
+  let rawBody: unknown = null;
+  let image: File | null = null;
+  if (req.headers.get('content-type')?.startsWith('multipart/form-data')) {
+    const form = await req.formData().catch(() => null);
+    const file = form?.get('image');
+    image = file instanceof File && file.size > 0 ? file : null;
+    try {
+      rawBody = JSON.parse(String(form?.get('post') ?? ''));
+    } catch {
+      rawBody = null;
+    }
+  } else {
+    rawBody = await req.json().catch(() => null);
+  }
   const parsed = automationPostSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
@@ -114,14 +128,47 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unable to derive a valid slug.' }, { status: 400 });
   }
 
-  // Ensure unique slug if automated post collides with an existing slug
-  const { data: slugClash } = await admin
-    .from('posts')
-    .select('id')
-    .eq('slug', cleanSlug)
-    .maybeSingle();
-  if (slugClash) {
+  // Same automation post again = update, not a new row
+  let existing: Record<string, unknown> | null = null;
+  if (input.external_id) {
+    const { data } = await admin.from('posts').select('*').eq('external_id', input.external_id).maybeSingle();
+    existing = data;
+  }
+  const { data: slugRow } = await admin.from('posts').select('*').eq('slug', cleanSlug).maybeSingle();
+  if (!existing && slugRow?.source === 'auto') existing = slugRow;
+  if (existing) {
+    cleanSlug = String(existing.slug); // live URL never changes on an update
+  } else if (slugRow) {
     cleanSlug = `${cleanSlug.slice(0, 66)}-${Date.now().toString(36).slice(-5)}`;
+  }
+
+  let imageUrl = input.featured_image_url;
+  let imageId: string | null = null;
+  if (image) {
+    if (image.size > 4 * 1024 * 1024 || !input.featured_image_alt) {
+      return NextResponse.json({ error: 'Image needs alt text and must be under 4MB.' }, { status: 400 });
+    }
+    let optimized;
+    try {
+      optimized = await optimizeImageToWebp(Buffer.from(await image.arrayBuffer()), `${cleanSlug}.webp`);
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : 'Invalid image.' }, { status: 400 });
+    }
+    if (optimized.width < 1200) {
+      return NextResponse.json({ error: 'Image must be at least 1200px wide.' }, { status: 400 });
+    }
+    const storagePath = `library/${optimized.filename}`;
+    const bucket = admin.storage.from('tranzesta-media');
+    const { error: uploadErr } = await bucket.upload(storagePath, optimized.buffer, { contentType: 'image/webp' });
+    if (uploadErr) return NextResponse.json({ error: uploadErr.message }, { status: 500 });
+    imageUrl = bucket.getPublicUrl(storagePath).data.publicUrl;
+    const { data: picture, error: pictureErr } = await admin.from('pictures').insert({
+      filename: optimized.filename, storage_path: storagePath, public_url: imageUrl,
+      alt_text: input.featured_image_alt, caption: input.featured_image_caption,
+      width: optimized.width, height: optimized.height, size_bytes: optimized.size_bytes, format: 'webp',
+    }).select('id').single();
+    if (pictureErr) return NextResponse.json({ error: pictureErr.message }, { status: 500 });
+    imageId = picture.id;
   }
 
   const sanitizedHtml = sanitizeCmsHtml(input.content_html, false);
@@ -131,9 +178,7 @@ export async function POST(req: Request) {
   const mergedHtml = mergeBodyAndFaqHtml(extracted.bodyHtml, faqHeading, faqItems);
 
   // Automated posts ALWAYS enter awaiting_approval and source = 'auto'
-  const { data: created, error: insertErr } = await admin
-    .from('posts')
-    .insert({
+  const values = {
       external_id: input.external_id ?? null,
       slug: cleanSlug,
       h1_title: input.h1_title,
@@ -151,16 +196,28 @@ export async function POST(req: Request) {
       schema_type: faqItems.length > 0 ? 'FAQPage' : 'BlogPosting',
       faq_heading: faqHeading,
       faq_items: faqItems,
-      featured_image_url: input.featured_image_url,
+      featured_image_url: imageUrl,
       featured_image_alt: input.featured_image_alt,
       featured_image_caption: input.featured_image_caption,
       status: 'awaiting_approval',
       source: 'auto',
       has_unpublished_changes: true,
       author_name: 'Daily Blog Automation',
-    })
-    .select('*')
-    .single();
+      ...(imageId ? { featured_image_id: imageId } : {}),
+  };
+
+  // Updating a live post: keep a copy so the website shows it until approval
+  const snapshot =
+    existing?.status === 'published' ? { ...existing, live_snapshot: null } : existing?.live_snapshot ?? null;
+  // An update without a new image keeps the old one
+  const keepImage = existing && !imageUrl;
+  const changes = keepImage
+    ? Object.fromEntries(Object.entries(values).filter(([k]) => !k.startsWith('featured_image_')))
+    : values;
+
+  const { data: created, error: insertErr } = existing
+    ? await admin.from('posts').update({ ...changes, live_snapshot: snapshot }).eq('id', existing.id as string).select('*').single()
+    : await admin.from('posts').insert(values).select('*').single();
 
   if (insertErr || !created) {
     return NextResponse.json(

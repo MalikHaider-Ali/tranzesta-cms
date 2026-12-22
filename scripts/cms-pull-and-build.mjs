@@ -80,7 +80,7 @@ async function main() {
       supabase
         .from('posts')
         .select('*')
-        .eq('status', 'published')
+        .or('status.eq.published,live_snapshot.not.is.null')
         .order('published_at', { ascending: false }),
       supabase
         .from('redirects')
@@ -93,9 +93,10 @@ async function main() {
 
   fs.mkdirSync(BUILD_DIR, { recursive: true });
 
+  const livePosts = (posts || []).map((r) => (r.status === 'published' ? r : r.live_snapshot));
   const exportedPosts = [];
-  for (let i = 0; i < (posts || []).length; i++) {
-    const row = posts[i];
+  for (let i = 0; i < livePosts.length; i++) {
+    const row = livePosts[i];
     const localImg = await downloadAssetIfRemote(row.featured_image_url, row.slug);
     const content = mergeFaqHtml(row.content_html || '', row.faq_heading, row.faq_items);
 

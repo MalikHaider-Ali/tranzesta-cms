@@ -280,9 +280,9 @@ export function BlogPostsView({
                     <td className="py-3.5 px-4 text-xs text-[#433b35]">
                       <div className="tabular-nums">
                         {post.published_at
-                          ? new Date(post.published_at).toLocaleDateString()
+                          ? new Date(post.published_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })
                           : post.scheduled_at
-                          ? `Sched: ${new Date(post.scheduled_at).toLocaleDateString()}`
+                          ? `Sched: ${new Date(post.scheduled_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}`
                           : 'Unpublished'}
                       </div>
                       <div className="text-[#6d625a] mt-0.5">

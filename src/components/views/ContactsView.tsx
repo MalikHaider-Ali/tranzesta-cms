@@ -236,7 +236,7 @@ export function ContactsView({
                     <td className="py-3 px-4 text-[#3b332d]">{c.topic}</td>
                     <td className="py-3 px-4 text-xs font-medium text-[#5c534c]">{c.lives_in}</td>
                     <td className="py-3 px-4 text-right text-xs text-[#6d625a] tabular-nums whitespace-nowrap">
-                      {new Date(c.received_at).toLocaleString()}
+                      {new Date(c.received_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
                     </td>
                   </tr>
                 ))}
@@ -274,7 +274,7 @@ export function ContactsView({
                 </span>
                 <span className="tabular-nums">
                   Source: {selected.source_page} ·{' '}
-                  {new Date(selected.received_at).toLocaleString()}
+                  {new Date(selected.received_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
                 </span>
               </div>
 

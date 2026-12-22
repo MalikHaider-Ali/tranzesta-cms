@@ -58,10 +58,10 @@ export function HomeView({ user, initialData }: { user: UserRecord; initialData:
   const [docsContent, setDocsContent] = useState<Record<string, string> | null>(null);
   const [copiedDoc, setCopiedDoc] = useState(false);
 
-  const hour = new Date().getHours();
+  const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }));
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const firstName = user.name.split(' ')[0] || user.name;
-  const formattedDate = new Date().toLocaleDateString('en-GB', {
+  const formattedDate = new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -169,7 +169,7 @@ export function HomeView({ user, initialData }: { user: UserRecord; initialData:
             <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#181311]">
               <span>
                 {data.lastPublish
-                  ? `Last website publish: ${new Date(data.lastPublish.created_at).toLocaleString()}`
+                  ? `Last website publish: ${new Date(data.lastPublish.created_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}`
                   : 'No static builds recorded yet'}
               </span>
               {data.lastPublish && (
@@ -324,7 +324,7 @@ export function HomeView({ user, initialData }: { user: UserRecord; initialData:
                       <span>{post.source === 'auto' ? 'Auto' : 'Manual'}</span>
                       <span>·</span>
                       <span className="tabular-nums">
-                        {new Date(post.created_at).toLocaleDateString()}
+                        {new Date(post.created_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}
                       </span>
                     </div>
                   </div>
@@ -365,7 +365,7 @@ export function HomeView({ user, initialData }: { user: UserRecord; initialData:
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm font-medium text-[#181311]">{item.name}</span>
                     <span className="text-xs text-[#6d625a] tabular-nums">
-                      {item.lives_in} · {new Date(item.received_at).toLocaleDateString()}
+                      {item.lives_in} · {new Date(item.received_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}
                     </span>
                   </div>
                   <div className="text-xs font-medium text-[#8a5a22] mt-0.5">{item.topic}</div>
@@ -393,7 +393,7 @@ export function HomeView({ user, initialData }: { user: UserRecord; initialData:
                   <span className="text-[#181311] truncate">{log.summary}</span>
                 </div>
                 <div className="shrink-0 text-[#6d625a] tabular-nums whitespace-nowrap">
-                  {log.actor_role} · {new Date(log.created_at).toLocaleString()}
+                  {log.actor_role} · {new Date(log.created_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
                 </div>
               </li>
             ))}
