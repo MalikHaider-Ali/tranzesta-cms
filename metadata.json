@@ -1,0 +1,6 @@
+{
+  "name": "Tranzesta CMS",
+  "description": "Production editorial, SEO, contacts, redirects, and publishing CMS for Tranzesta (US, UK, UAE cross-border accounting and tax).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

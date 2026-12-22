@@ -1,0 +1,68 @@
+name: Publish Tranzesta Static Site from CMS
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch_name:
+        description: Feature branch name for Pull Request (never pushes directly to main)
+        required: true
+        type: string
+      triggered_by:
+        description: CMS user email who triggered publishing
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  build-and-open-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout static site repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install build dependencies
+        run: npm ci || npm install --no-audit --no-fund
+
+      - name: Export published posts, images, and 301 redirects from Supabase CMS
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/cms-pull-and-build.mjs
+
+      - name: Run static HTML generators (build-blog, gen-sitemap, gen-vercel)
+        run: |
+          node build/build-blog.js
+          node build/gen-sitemap.js
+          node build/gen-vercel.js
+
+      - name: Create feature branch and open Pull Request (never push main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ inputs.branch_name }}
+          TRIGGERED_BY: ${{ inputs.triggered_by || 'Tranzesta CMS' }}
+        run: |
+          git config user.name "tranzesta-cms-bot"
+          git config user.email "cms-bot@tranzesta.com"
+          git checkout -b "$BRANCH_NAME"
+          git add build/posts-export.json build/redirects.json blog/ assets/blog/ sitemap.xml vercel.json
+          if git diff --cached --quiet; then
+            echo "No static output changes detected."
+            exit 0
+          fi
+          git commit -m "chore(cms): sync published blog posts & 301 redirects"
+          git push -u origin "$BRANCH_NAME"
+          gh pr create \
+            --base main \
+            --head "$BRANCH_NAME" \
+            --title "CMS Publish: sync blog posts & redirects" \
+            --body "Triggered by ${TRIGGERED_BY} from Tranzesta CMS. Updates machine-managed build/posts-export.json, blog/*.html, sitemap.xml, and vercel.json without touching /portal/login."
