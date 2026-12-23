@@ -19,7 +19,8 @@ export default async function BlogPostsPage({
     params.tab === 'not_live' || params.tab === 'edited' ? params.tab : 'all';
 
   const [{ data: postsRows }, { data: picsRows }] = await Promise.all([
-    supabase.from('posts').select('*').order('updated_at', { ascending: false }),
+    // List needs no article HTML: loading it for every post made this page slow
+    supabase.from('posts').select('id, legacy_id, slug, h1_title, excerpt, meta_description, primary_keyword, categories, status, source, has_unpublished_changes, published_at, scheduled_at, updated_at, featured_image_id').order('updated_at', { ascending: false }),
     supabase.from('pictures').select('id, width, size_bytes, format'),
   ]);
 

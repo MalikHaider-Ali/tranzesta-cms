@@ -15,8 +15,10 @@ export default async function EditPostPage({
   const { supabase, profile } = auth.ctx;
   const { id } = await params;
 
-  const [{ data: postsRows }, { data: picsRows }] = await Promise.all([
-    supabase.from('posts').select('*').order('updated_at', { ascending: false }),
+  // Full content only for the opened post; the link picker needs just titles and slugs
+  const [{ data: currentRow }, { data: postsRows }, { data: picsRows }] = await Promise.all([
+    supabase.from('posts').select('*').eq('id', id).maybeSingle(),
+    supabase.from('posts').select('id, slug, h1_title').order('updated_at', { ascending: false }),
     supabase.from('pictures').select('id, width, size_bytes, format'),
   ]);
 
@@ -31,13 +33,14 @@ export default async function EditPostPage({
     ])
   );
 
-  const allPosts = (postsRows || []).map((row) =>
-    mapPostRow(row, row.featured_image_id ? picMap.get(row.featured_image_id as string) : null)
-  );
-  const currentPost = allPosts.find((p) => p.id === id);
-  if (!currentPost) {
+  if (!currentRow) {
     notFound();
   }
+  const currentPost = mapPostRow(
+    currentRow,
+    currentRow.featured_image_id ? picMap.get(currentRow.featured_image_id as string) : null
+  );
+  const allPosts = (postsRows || []).map((row) => mapPostRow(row));
 
   return <PostEditorView user={profile} initialPost={currentPost} allPosts={allPosts} />;
 }

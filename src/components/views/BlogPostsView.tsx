@@ -63,6 +63,16 @@ export function BlogPostsView({
     });
   }, [posts, tab, query, sourceFilter, categoryFilter]);
 
+  // Show 25 rows at a time; a new filter starts again from page 1
+  const PER_PAGE = 25;
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [tab, query, sourceFilter, categoryFilter]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const visible = filtered.slice((currentPage - 1) * PER_PAGE, currentPage * PER_PAGE);
+
   async function handleMigrate(e: FormEvent) {
     e.preventDefault();
     setMigrating(true);
@@ -257,7 +267,7 @@ export function BlogPostsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#efece8] text-sm">
-                {filtered.map((post) => (
+                {visible.map((post) => (
                   <tr
                     key={post.id}
                     onClick={() => router.push(`/posts/${post.id}`)}
@@ -303,6 +313,18 @@ export function BlogPostsView({
                 ))}
               </tbody>
             </table>
+            <nav aria-label="Pagination" className="flex items-center justify-between px-4 py-3 text-xs border-t border-[#e1e1e1]">
+              <span>
+                {(currentPage - 1) * PER_PAGE + 1}–{Math.min(currentPage * PER_PAGE, filtered.length)} of {filtered.length}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}
+                  className="px-3 py-1.5 rounded-lg border border-[#d6d0ca] bg-white disabled:opacity-40">Previous</button>
+                <span>Page {currentPage} of {totalPages}</span>
+                <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}
+                  className="px-3 py-1.5 rounded-lg border border-[#d6d0ca] bg-white disabled:opacity-40">Next</button>
+              </div>
+            </nav>
           </div>
         )}
       </div>

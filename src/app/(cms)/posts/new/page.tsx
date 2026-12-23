@@ -12,7 +12,7 @@ export default async function NewPostPage() {
 
   const { data: postsRows } = await supabase
     .from('posts')
-    .select('*')
+    .select('id, slug, h1_title')
     .order('updated_at', { ascending: false });
 
   return (
